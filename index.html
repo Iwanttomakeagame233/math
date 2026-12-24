@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>MATH ENGINE</title>
+<meta name="claude:search" content="MATH ENGINE은 최적화, 그래프, 통계, 확률, 수학적 모델링, 행렬, 기하를 계산하고 시각화하는 수학 도구입니다. 값을 바꾸면 결과와 그래프가 바로 갱신됩니다.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=STIX+Two+Text:wght@600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.1/math.min.js"></script>
+<style>
+:root{--bg:#eef2f6;--pn:#fff;--tx:#14233b;--mu:#5b6a80;--ln:#ccd6e2;--a:#1f5fbf;--b:#c2571a;--c:#13806b;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1a2e;--pn:#15243d;--tx:#e6edf7;--mu:#95a6c0;--ln:#2b3f60;--a:#6ea8ff;--b:#ffa45c;--c:#4fd1b5;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1a2e;--pn:#15243d;--tx:#e6edf7;--mu:#95a6c0;--ln:#2b3f60;--a:#6ea8ff;--b:#ffa45c;--c:#4fd1b5;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 'IBM Plex Sans KR',sans-serif}
+header,main{max-width:1100px;margin:auto;padding:12px}
+h1{font:600 26px 'STIX Two Text',serif;margin:0;display:flex;justify-content:space-between;align-items:center}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--ln);margin-top:8px}
+button,input,select,textarea{font:inherit;color:var(--tx);background:var(--pn);border:1px solid var(--ln);border-radius:4px;padding:6px 10px}
+button{cursor:pointer}nav button{border:0;background:none;white-space:nowrap}nav .on{border-bottom:3px solid var(--a);font-weight:600}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px}main.one{display:block}
+section{background:var(--pn);border:1px solid var(--ln);border-radius:6px;padding:12px;margin-bottom:12px;min-width:0}
+label{display:block;margin-bottom:8px;color:var(--mu)}label>*{width:100%;display:block}textarea{min-height:80px}
+canvas{width:100%;height:330px;display:block;background-image:linear-gradient(var(--ln) 1px,transparent 1px),linear-gradient(90deg,var(--ln) 1px,transparent 1px);background-size:100% 55px,55px 100%;background-color:var(--pn)}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--ln);padding:4px 8px;text-align:left}
+.t{font-size:12px;border:1px solid;border-radius:3px;padding:0 4px;color:var(--c)}.t.x{color:var(--b)}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}.g button{text-align:left;padding:14px}
+@media(max-width:760px){main{display:block}}
+html,body,body *{touch-action:pan-x pan-y}input[type=range]{touch-action:pan-y}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+input,select,textarea{font-size:16px}
+</style></head><body>
+<header><h1>MATH ENGINE <button id="th">밝기 전환</button></h1><nav id="nv"></nav></header><main id="mn"></main>
+<script>
+const $=s=>document.querySelector(s),M=math;
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const f=v=>Number.isFinite(v)?String(+v.toPrecision(7)):'정의 안 됨';
+const EX='<span class="t">정확값</span> ',AP='<span class="t x">근삿값</span> ';
+const tbl=r=>'<div class="w"><table>'+r.map(x=>'<tr>'+x.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table></div>';
+const steps=s=>'<details><summary>계산 과정</summary>'+s.join('<br>')+'</details>';
+const nums=s=>{const a=s.split(/[\s,]+/).filter(Boolean).map(Number);if(a.some(v=>!Number.isFinite(v)))throw Error('숫자만 입력하세요.');return a};
+const rows=s=>s.trim().split(/\n|;/).filter(x=>x.trim()).map(nums);
+const range=(a,b,n)=>Array.from({length:n+1},(_,i)=>a+(b-a)*i/n);
+const sum=a=>a.reduce((s,v)=>s+v,0);
+
+// 순수 계산 모듈
+const Core={
+ lp(c,cons,sg){const L=[...cons,[1,0,'>=',0],[0,1,'>=',0]];
+  const ok=(p,h)=>L.every(([a,b,o,r])=>{const d=a*p[0]+b*p[1]-(h?0:r);return o=='<='?d<1e-7:o=='>='?d>-1e-7:Math.abs(d)<1e-7});
+  let V=[];L.forEach((l,i)=>L.slice(i+1).forEach(m=>{const D=l[0]*m[1]-m[0]*l[1];if(Math.abs(D)<1e-10)return;const p=[(l[3]*m[1]-m[3]*l[1])/D,(l[0]*m[3]-m[0]*l[3])/D];if(ok(p)&&!V.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<1e-6))V.push(p)}));
+  const z=p=>c[0]*p[0]+c[1]*p[1];V.sort((p,q)=>sg*(z(q)-z(p)));
+  const unb=V.length&&[[1,0],[0,1],...L.flatMap(([a,b])=>[[-b,a],[b,-a]])].some(d=>d[0]>=0&&d[1]>=0&&ok(d,1)&&sg*z(d)>1e-9);
+  return{V,z,unb}},
+ stats(a){const n=a.length,s=[...a].sort((x,y)=>x-y),mean=sum(a)/n,q=p=>{const i=(n-1)*p,l=Math.floor(i);return s[l]+(s[Math.ceil(i)]-s[l])*(i-l)};
+  const cnt=new Map;a.forEach(v=>cnt.set(v,(cnt.get(v)||0)+1));const mx=Math.max(...cnt.values()),ss=sum(a.map(v=>(v-mean)**2));
+  return{n,mean,med:q(.5),q1:q(.25),q3:q(.75),mode:mx>1?[...cnt].filter(e=>e[1]==mx).map(e=>e[0]):[],vp:ss/n,vs:ss/(n-1),min:s[0],max:s[n-1]}},
+ reg(x,y){const mx=sum(x)/x.length,my=sum(y)/y.length,sxy=sum(x.map((v,i)=>(v-mx)*(y[i]-my))),sxx=sum(x.map(v=>(v-mx)**2)),syy=sum(y.map(v=>(v-my)**2));return{m:sxy/sxx,b:my-sxy/sxx*mx,r:sxy/Math.sqrt(sxx*syy)}},
+ nCr(n,r){let v=1n;for(let i=1;i<=r;i++)v=v*BigInt(n-r+i)/BigInt(i);return v},
+ nPr(n,r){let v=1n;for(let i=0;i<r;i++)v*=BigInt(n-i);return v},
+ binom(n,p){let d=[1];for(let i=0;i<n;i++)d=range(0,i+1,i+1).map((_,k)=>(d[k]||0)*(1-p)+(d[k-1]||0)*p);return d},
+ area:P=>Math.abs(sum(P.map((p,i)=>{const q=P[(i+1)%P.length];return p[0]*q[1]-q[0]*p[1]})))/2,
+ bisect(g,a,b){let ga=g(a);for(let i=0;i<60;i++){const m=(a+b)/2,v=g(m);if(ga*v<=0)b=m;else{a=m;ga=v}}return(a+b)/2},
+ roots(g,a,b){const r=[],X=range(a,b,800);X.slice(1).forEach((x,i)=>{const u=g(X[i]),v=g(x);let t=null;if(Math.abs(u)<1e-10)t=X[i];else if(u*v<0){const m=this.bisect(g,X[i],x);if(Math.abs(g(m))<1e-5)t=m}if(t!==null&&!r.some(q=>Math.abs(q-t)<(b-a)/400))r.push(t)});return r}
+};
+const fn=e=>{const c=M.compile(e);return(x,a=1,y=0)=>{const v=c.evaluate({x,y,a,ln:Math.log});return typeof v=='number'?v:NaN}};
+
+// 그리기
+function plot(cv,S,o={}){const W=cv.clientWidth,H=330,d=devicePixelRatio||1;cv.width=W*d;cv.height=H*d;const g=cv.getContext('2d');g.scale(d,d);
+ const P=S.flatMap(s=>s.p).filter(p=>p.every(Number.isFinite));if(!P.length)return;
+ const ext=i=>{const v=P.map(p=>p[i]).sort((a,b)=>a-b);let l=v[0],h=v[v.length-1];if(h==l){l--;h++}const m=(h-l)*.07;return[l-m,h+m]};
+ let[x0,x1]=o.x||ext(0),[y0,y1]=o.y||ext(1);
+ if(o.eq){const k=Math.max((x1-x0)/W,(y1-y0)/H),cx=(x0+x1)/2,cy=(y0+y1)/2;x0=cx-k*W/2;x1=cx+k*W/2;y0=cy-k*H/2;y1=cy+k*H/2}
+ const X=x=>(x-x0)/(x1-x0)*W,Y=y=>H-(y-y0)/(y1-y0)*H;g.font='11px sans-serif';g.fillStyle=g.strokeStyle=css('--mu');
+ if(!o.bare){g.beginPath();g.moveTo(0,Y(0));g.lineTo(W,Y(0));g.moveTo(X(0),0);g.lineTo(X(0),H);g.stroke();
+  for(let i=1;i<5;i++){g.fillText(f(+(x0+(x1-x0)*i/5).toPrecision(3)),X(x0+(x1-x0)*i/5),H-4);g.fillText(f(+(y0+(y1-y0)*i/5).toPrecision(3)),3,Y(y0+(y1-y0)*i/5))}}
+ S.forEach(s=>{g.strokeStyle=g.fillStyle=css(s.c||'--a');g.lineWidth=2;
+  if(s.t=='dot')s.p.forEach(p=>{g.beginPath();g.arc(X(p[0]),Y(p[1]),4,0,7);g.fill()});
+  else if(s.t=='bar'){const w=Math.max(1,W/(x1-x0)*(s.w||.8));s.p.forEach(p=>{g.globalAlpha=.65;g.fillRect(X(p[0])-w/2,Y(p[1]),w,Y(0)-Y(p[1]));g.globalAlpha=1})}
+  else{g.beginPath();let on=0,py=0;s.p.forEach(p=>{const y=Y(p[1]);if(!Number.isFinite(y)||(on&&Math.abs(y-py)>H*2)){on=0;return}on?g.lineTo(X(p[0]),y):g.moveTo(X(p[0]),y);on=1;py=y});if(s.t=='poly'){g.closePath();g.globalAlpha=.18;g.fill();g.globalAlpha=1}g.stroke()}})}
+
+// 모듈: [키, 이름, 설명, 입력[id,라벨,기본값,선택지], 실행]
+const COL=['--a','--b','--c'];
+const mods=[
+['opt','최적화','선형계획법, 가중치 비교',[['dir','목표','최대화',['최대화','최소화']],['obj','목적함수 계수 (x y)','40 30'],['con','제약조건 (a b 부호 c → ax+by≤c), x,y≥0','2 1 <= 100\n1 1 <= 80\n1 0 <= 40'],['opts','선택지 (이름,비용,시간,거리)','버스,1500,45,12\n지하철,1700,30,14\n택시,12000,20,11'],['wt','가중치 (비용 시간 거리)','3 5 2']],v=>{
+ const c=nums(v.obj),sg=v.dir=='최대화'?1:-1,cons=v.con.trim().split('\n').map(l=>{const m=l.trim().match(/^(\S+)\s+(\S+)\s*(<=|>=|=)\s*(\S+)$/);if(!m)throw Error('제약조건 형식: 2 1 <= 100');const r=[+m[1],+m[2],m[3],+m[4]];if([r[0],r[1],r[3]].some(isNaN))throw Error('계수는 숫자여야 합니다.');return r});
+ if(c.length!=2)throw Error('목적함수 계수는 2개입니다.');const{V,z,unb}=Core.lp(c,cons,sg);
+ const O=v.opts.trim().split('\n').map(l=>{const[n,...a]=l.split(',');return[n,a.map(Number)]}),w=nums(v.wt);if(O.some(o=>o[1].length!=3||o[1].some(isNaN))||w.length!=3||!sum(w))throw Error('선택지는 이름,비용,시간,거리 / 가중치는 3개입니다.');
+ const R=O.map(([n,a])=>[n,sum(a.map((x,i)=>{const col=O.map(o=>o[1][i]),l=Math.min(...col),h=Math.max(...col);return w[i]*(h==l?1:(h-x)/(h-l))}))/sum(w)*100]).sort((a,b)=>b[1]-a[1]);
+ let h=!V.length?'<b>실행 가능한 해가 없습니다.</b> 제약조건이 서로 충돌합니다.':unb?'<b>목적함수가 유계가 아닙니다.</b> 최적해가 없으니 제약조건을 추가하세요.':AP+`<b>최적해 x=${f(V[0][0])}, y=${f(V[0][1])}, z=${f(z(V[0]))}</b>`+tbl([['순위 (꼭짓점)','x','y','z'],...V.map((p,i)=>[i?i==1?'차선 꼭짓점':i+1:'최적',f(p[0]),f(p[1]),f(z(p))])])+steps(['1. 경계선 두 개씩 연립해 교점 계산','2. 모든 부등식을 만족하는 꼭짓점만 선택','3. 각 꼭짓점의 z=c₁x+c₂y 비교 (동점이면 그 선분 전체가 최적해)']);
+ h+='<h3>선택지 효율 점수 (낮을수록 좋은 항목을 0~1 정규화)</h3>'+tbl(R.map((r,i)=>[i+1,esc(r[0]),f(+r[1].toFixed(1))+'점']));
+ const cx=sum(V.map(p=>p[0]))/V.length,cy=sum(V.map(p=>p[1]))/V.length,poly=[...V].sort((p,q)=>Math.atan2(p[1]-cy,p[0]-cx)-Math.atan2(q[1]-cy,q[0]-cx));
+ return{h,S:V.length?[{p:poly,t:'poly'},{p:V,t:'dot'},...(unb?[]:[{p:[V[0]],t:'dot',c:'--b'}])]:[]}}],
+['graph','그래프','2D·3D 함수, 근·극값·교점',[['mode','모드','2D',['2D','3D']],['ex','식 (2D는 줄마다 하나, 3D는 x,y)','a*sin(x)\nx^2/8-1'],['a','변수 a','1','r:-5:5'],['lo','x 최소','-8'],['hi','x 최대','8'],['zm','확대','1','r:0.2:5'],['rot','3D 회전','35','r:0:360']],v=>{
+ const a=+v.a,m=(+v.lo+ +v.hi)/2,hw=(v.hi-v.lo)/2/v.zm,l=m-hw,r=m+hw;if(!(r>l))throw Error('x 최소는 최대보다 작아야 합니다.');
+ if(v.mode=='3D'){const F=fn(v.ex.split('\n')[0]),t=v.rot*Math.PI/180,G=range(l,r,28),pr=(x,y)=>{const z=F(x,a,y),u=x-m,w=y-m;return[u*Math.cos(t)-w*Math.sin(t),(u*Math.sin(t)+w*Math.cos(t))*.45+z]};
+  return{h:AP+'z = '+esc(v.ex.split('\n')[0])+' 곡면 (첫 번째 식)',S:[...G.map(y=>({p:G.map(x=>pr(x,y))})),...G.map(x=>({p:G.map(y=>pr(x,y)),c:'--c'}))],o:{bare:1}}}
+ const E=v.ex.split('\n').filter(s=>s.trim()),F=E.map(e=>{const g=fn(e);return x=>g(x,a)});let h=AP+'구간 ['+f(l)+', '+f(r)+'] 수치 분석';
+ const S=F.map((g,i)=>({p:range(l,r,700).map(x=>[x,g(x)]),c:COL[i%3]}));
+ F.forEach((g,i)=>{const d=x=>(g(x+1e-5)-g(x-1e-5))/2e-5,cr=Core.roots(d,l,r).filter(x=>Math.abs(d(x))<1e-3),cut=[l,...cr,r],inc=[];
+  cut.slice(1).forEach((b,k)=>{if(d((cut[k]+b)/2+1e-4)>0)inc.push(`(${f(+cut[k].toFixed(3))}, ${f(+b.toFixed(3))})`)});
+  const ys=S[i].p.map(p=>p[1]);let I=0,n=1000,q=(r-l)/n;for(let k=0;k<=n;k++)I+=g(l+k*q)*(k==0||k==n?1:k%2?4:2);
+  h+=`<h3>y = ${esc(E[i])}</h3>`+tbl([['근',Core.roots(g,l,r).map(x=>f(+x.toFixed(5))).join(', ')||'없음'],['극값',cr.filter(x=>(d(x-.01)*d(x+.01))<0).map(x=>`(${x.toFixed(3)}, ${g(x).toFixed(3)})`).join(' ')||'없음'],['증가 구간',inc.join(' ')||'없음'],['정적분 (심프슨)',f(I*q/3)],['f′(중앙)',f(+d(m).toFixed(6))]]);
+  F.slice(i+1).forEach((k,j)=>{h+=`교점 (식 ${i+1}, ${i+j+2}): `+(Core.roots(x=>g(x)-k(x),l,r).map(x=>`(${x.toFixed(3)}, ${g(x).toFixed(3)})`).join(' ')||'없음')+'<br>'})});
+ const Y=S.flatMap(s=>s.p.map(p=>p[1])).filter(Number.isFinite).sort((p,q)=>p-q),lo=Y[Y.length*.02|0],hi=Y[Y.length*.98|0],pad=(hi-lo)*.15||1;
+ return{h,S,o:{x:[l,r],y:Y.length?[lo-pad,hi+pad]:[-1,1]}}}],
+['stat','통계','기술통계, 상관, 회귀',[['x','x 데이터','1 2 3 4 5 6 7 8'],['y','y 데이터 (선택)','52 55 61 60 68 71 75 80'],['k','히스토그램 구간 수','5']],v=>{
+ const x=nums(v.x),y=nums(v.y);if(x.length<2)throw Error('데이터가 2개 이상 필요합니다.');const t=y.length?y:x,s=Core.stats(t),k=Math.max(1,Math.min(50,v.k|0)),w=(s.max-s.min)/k||1,B=Array(k).fill(0);t.forEach(u=>B[Math.min(k-1,(u-s.min)/w|0)]++);
+ const fr=M.fraction(t.map(String)),mu=M.divide(fr.reduce((p,q)=>M.add(p,q)),s.n);
+ let h=`<b>${y.length?'y':'x'} 데이터 ${s.n}개</b>`+tbl([['평균',EX+M.format(mu,{fraction:'ratio'})+' ≈ '+f(s.mean)],['중앙값',f(s.med)],['최빈값',s.mode.slice(0,10).join(', ')||'없음'],['Q1 / Q3',f(s.q1)+' / '+f(s.q3)],['최소 / 최대',f(s.min)+' / '+f(s.max)],['분산 (모 / 표본)',AP+f(s.vp)+' / '+f(s.vs)],['표준편차 (모 / 표본)',AP+f(Math.sqrt(s.vp))+' / '+f(Math.sqrt(s.vs))]]);
+ const S=[];if(y.length){if(x.length!=y.length)throw Error('x와 y의 개수가 같아야 합니다.');const g=Core.reg(x,y);h+=AP+`회귀선 y = ${f(g.m)}x + ${f(g.b)}<br>상관계수 r = ${f(g.r)}, 결정계수 r² = ${f(g.r**2)}<br>추세: ${g.m>0?'증가':g.m<0?'감소':'변화 없음'}`;const e=[Math.min(...x),Math.max(...x)];S.push({p:x.map((u,i)=>[u,y[i]]),t:'dot'},{p:e.map(u=>[u,g.m*u+g.b]),c:'--b'})}
+ h+=steps(['평균 = Σx / n','모분산 = Σ(x−평균)² / n, 표본분산은 n−1','r = Sxy / √(Sxx·Syy)']);
+ return{h,S:S.length?S:[{p:x.map((u,i)=>[i+1,u])},{p:x.map((u,i)=>[i+1,u]),t:'dot'}],S2:[{p:B.map((n,i)=>[s.min+(i+.5)*w,n]),t:'bar',w:w*.95}]}}],
+['prob','확률','실험, 순열·조합, 몬테카를로',[['kind','실험','동전',['동전','주사위 (6이 나올 횟수)','몬테카를로 π']],['m','한 번에 던지는 수','10'],['N','시행 횟수','1000','r:10:20000'],['n','n (순열·조합)','10'],['r','r','3']],v=>{
+ const N=+v.N,n=+v.n,r=+v.r,m=+v.m;if(![n,r,m].every(Number.isInteger)||r<0||r>n||n>1000||m<1||m>100)throw Error('0≤r≤n≤1000, 던지는 수는 1~100의 정수입니다.');
+ let h=EX+`${n}P${r} = ${Core.nPr(n,r)}<br>${EX}${n}C${r} = ${Core.nCr(n,r)}<br>`;h=`<div style="overflow-wrap:anywhere">${h}</div>`;
+ if(v.kind[0]=='몬'){let k=0,I=[],O=[],C=[];for(let i=1;i<=N;i++){const x=Math.random(),y=Math.random(),q=x*x+y*y<=1;k+=q;if(i<=3000)(q?I:O).push([x,y]);if(i%(N/100|0||1)==0)C.push([i,4*k/i])}
+  return{h:h+AP+`π 추정 = ${f(4*k/N)} (오차 ${f(Math.abs(4*k/N-Math.PI))})`,S:[{p:I,t:'dot'},{p:O,t:'dot',c:'--b'}],o:{eq:1},S2:[{p:C},{p:[[0,Math.PI],[N,Math.PI]],c:'--b'}]}}
+ const p=v.kind=='동전'?.5:1/6,D=Core.binom(m,p),H=Array(m+1).fill(0),C=[];let tot=0;for(let i=1;i<=N;i++){let k=0;for(let j=0;j<m;j++)k+=Math.random()<p;H[k]++;tot+=k;if(i%(N/100|0||1)==0)C.push([i,tot/(i*m)])}
+ h+=`이론 확률 p = ${v.kind=='동전'?'1/2':'1/6'}, 실험 상대도수 = ${f(tot/N/m)}`+tbl([['성공 횟수','이론 (이항)','실험'],...D.map((d,k)=>[k,f(+d.toFixed(5)),f(+(H[k]/N).toFixed(5))])]);
+ const mu=m*p,sd=Math.sqrt(mu*(1-p));return{h:h+'<p>첫 그래프: 막대=실험, 점=이론, 선=정규근사. 둘째: 큰 수의 법칙.</p>',S:[{p:H.map((u,k)=>[k,u/N]),t:'bar'},{p:D.map((d,k)=>[k,d]),t:'dot',c:'--b'},{p:range(0,m,200).map(x=>[x,Math.exp(-((x-mu)/sd)**2/2)/sd/Math.sqrt(2*Math.PI)]),c:'--c'}],S2:[{p:C},{p:[[0,p],[N,p]],c:'--b'}]}}],
+['model','모델링','인구, 저축, 냉각, 운동',[['kind','모델','인구 (지수)',['인구 (지수)','인구 (로지스틱)','저축','냉각','등속·등가속']],['p0','초깃값 (인구/원금/온도/위치)','100'],['k','비율 (성장률·월이율·냉각상수) 또는 속도','0.08'],['q','수용한계 / 월 저축액 / 주변온도 / 가속도','1000'],['T','예측 시간 (저축은 개월)','60','r:1:300']],v=>{
+ const[p,k,q,T]=[v.p0,v.k,v.q,v.T].map(Number);if([p,k,q,T].some(isNaN))throw Error('숫자를 입력하세요.');const i=['인구 (지수)','인구 (로지스틱)','저축','냉각','등속·등가속'].indexOf(v.kind);if(i==1&&(p<=0||q<=0))throw Error('로지스틱 모델은 초깃값과 수용한계가 양수여야 합니다.');
+ const g=[t=>p*Math.exp(k*t),t=>q/(1+(q/p-1)*Math.exp(-k*t)),t=>k?p*(1+k)**t+q*((1+k)**t-1)/k:p+q*t,t=>q+(p-q)*Math.exp(-k*t),t=>p+k*t+q*t*t/2][i];
+ const F=['P = P₀e^(rt) (r<0이면 감소)','P = K / (1+(K/P₀−1)e^(−rt))','A = P(1+i)ⁿ + M((1+i)ⁿ−1)/i (월말 납입)','T = Tₛ+(T₀−Tₛ)e^(−kt)','s = s₀+vt+at²/2'][i];
+ return{h:F+'<br>'+AP+`<b>t=${T}일 때 ${f(g(T))}</b>`+tbl([0,.25,.5,.75,1].map(u=>['t = '+f(T*u),f(g(T*u))])),S:[{p:range(0,T,300).map(t=>[t,g(t)])}]}}],
+['mat','행렬·기하','행렬, 도형, 좌표 변환',[['A','행렬 A (행은 줄바꿈)','2 1\n1 1'],['B','행렬 B','1 0\n0 -1'],['P','도형 꼭짓점 (x y)','0 0\n4 0\n4 3'],['tr','변환','회전',['회전','확대','x축 대칭','y축 대칭','이동','행렬 A']],['s','각도 / 배율 / 이동량','60'],['solid','입체','구',['구','원기둥','원뿔','직육면체']],['dim','치수 (r / r h / a b c)','3']],v=>{
+ const Fm=s=>{const R=rows(s);if(!R.length||R.some(r=>r.length!=R[0].length)||R.length>8||R[0].length>8)throw Error('행렬은 8×8 이하의 직사각형이어야 합니다.');return M.fraction(R.map(r=>r.map(String)))};
+ const A=Fm(v.A),B=Fm(v.B),show=m=>Array.isArray(m)?tbl(m.map(r=>r.map(e=>M.format(e,{fraction:'ratio'})))):M.format(m,{fraction:'ratio'}),tryq=(n,g)=>{try{return`<h3>${n}</h3>`+EX+show(g())}catch{return`<h3>${n}</h3>정의되지 않습니다 (크기 또는 det=0).`}};
+ let h=tryq('A+B',()=>M.add(A,B))+tryq('AB',()=>M.multiply(A,B))+tryq('det A',()=>M.det(A))+tryq('A⁻¹',()=>M.inv(A))+tryq('Aᵀ',()=>M.transpose(A));
+ const P=rows(v.P);if(P.length<3||P.some(p=>p.length!=2))throw Error('꼭짓점은 "x y" 형식으로 3개 이상 입력하세요.');const s=+v.s,t=s*Math.PI/180,a=rows(v.A);
+ if(v.tr=='행렬 A'&&(a.length!=2||a[0].length!=2))throw Error('좌표 변환에는 2×2 행렬 A가 필요합니다.');
+ const Q=P.map(([x,y])=>({회전:[x*Math.cos(t)-y*Math.sin(t),x*Math.sin(t)+y*Math.cos(t)],확대:[s*x,s*y],'x축 대칭':[x,-y],'y축 대칭':[-x,y],이동:[x+s,y+s],'행렬 A':[a[0]?.[0]*x+a[0]?.[1]*y,a[1]?.[0]*x+a[1]?.[1]*y]}[v.tr]));
+ const n=P.length,ang=P.map((p,i)=>{const u=P[(i+n-1)%n],w=P[(i+1)%n],d=[u[0]-p[0],u[1]-p[1]],e=[w[0]-p[0],w[1]-p[1]];return(Math.acos(Math.max(-1,Math.min(1,(d[0]*e[0]+d[1]*e[1])/Math.hypot(...d)/Math.hypot(...e))))*180/Math.PI).toFixed(2)+'°'});
+ const L=P.map((p,i)=>Math.hypot(P[(i+1)%n][0]-p[0],P[(i+1)%n][1]-p[1]));
+ const[r,b=r,c=r]=nums(v.dim),vol={구:4/3*Math.PI*r**3,원기둥:Math.PI*r*r*b,원뿔:Math.PI*r*r*b/3,직육면체:r*b*c}[v.solid];
+ h+='<h3>도형</h3>'+tbl([['넓이',f(Core.area(P))],['둘레',AP+f(sum(L))],['변의 길이',L.map(x=>f(+x.toFixed(4))).join(', ')],['사잇각',ang.join(', ')],['변환 좌표',Q.map(p=>`(${p[0].toFixed(2)}, ${p[1].toFixed(2)})`).join(' ')],[v.solid+' 부피',AP+f(vol)]]);
+ return{h,S:[{p:P,t:'poly'},{p:Q,t:'poly',c:'--b'}],o:{eq:1}}}]
+];
+
+const tests=[['최적화: max 3x+2y',()=>{const r=Core.lp([3,2],[[1,1,'<=',4],[1,0,'<=',2]],1);return r.z(r.V[0])==10}],['그래프: x²−4의 근',()=>{const r=Core.roots(x=>x*x-4,-5,5);return r.length==2&&Math.abs(r[1]-2)<1e-6}],['통계: 평균·분산',()=>{const s=Core.stats([2,4,4,4,5,5,7,9]);return s.mean==5&&s.vp==4}],['회귀: y=2x+1',()=>{const g=Core.reg([1,2,3],[3,5,7]);return g.m==2&&g.b==1}],['확률: 10C3, 이항분포 합',()=>Core.nCr(10,3)==120n&&Math.abs(sum(Core.binom(10,.5))-1)<1e-12],['모델링: ln 함수',()=>Math.abs(fn('ln(e^2)')(0)-2)<1e-12],['행렬: 행렬식',()=>M.det([[2,1],[1,1]])==1],['기하: 3-4 삼각형 넓이',()=>Core.area([[0,0],[4,0],[4,3]])==6]];
+
+let cur='home',state={},tm;
+function go(k){cur=k;clearTimeout(tm);
+ $('#nv').innerHTML=[['home','대시보드'],...mods].map(m=>`<button data-k="${m[0]}" class="${m[0]==k?'on':''}">${m[1]}</button>`).join('');
+ const mn=$('#mn');mn.className=k=='home'?'one':'';
+ if(k=='home'){const use=load('me-use',{}),hist=load('me-hist',[]),top=Object.entries(use).sort((a,b)=>b[1]-a[1]).slice(0,3).map(e=>mods.find(m=>m[0]==e[0])).filter(Boolean);
+  mn.innerHTML=`<section><h2>수학 도구</h2><div class="g">${mods.map(m=>`<button data-k="${m[0]}"><b>${m[1]}</b><br>${m[2]}</button>`).join('')}</div></section><section><h2>자주 사용</h2>${top.map(m=>`<button data-k="${m[0]}">${m[1]}</button> `).join('')||'도구를 열면 여기에 표시됩니다.'}</section><section><h2>최근 계산</h2>${hist.map((x,i)=>`<button data-h="${i}">${x.n} · ${x.t}</button> `).join('')||'계산하면 여기에 기록됩니다.'}</section><section><h2>정확성 자체 테스트</h2>${tbl(tests.map(([n,t])=>{let ok=false;try{ok=t()}catch{}return[n,ok?'통과':'<b style="color:var(--b)">실패</b>']}))}</section>`;return}
+ const m=mods.find(m=>m[0]==k),u=load('me-use',{});u[k]=(u[k]||0)+1;save('me-use',u);
+ const v=state[k]??=Object.fromEntries(m[3].map(i=>[i[0],i[2]]));
+ mn.innerHTML=`<section id="in">${m[3].map(([id,l,,o])=>`<label>${l}${Array.isArray(o)?`<select id="${id}">${o.map(x=>`<option>${x}</option>`).join('')}</select>`:o?`<input type="range" id="${id}" min="${o.split(':')[1]}" max="${o.split(':')[2]}" step="${id=='N'||id=='T'||id=='rot'?1:.1}"><output></output>`:/\n/.test(m[3].find(i=>i[0]==id)[2])||id=='y'||id=='x'?`<textarea id="${id}"></textarea>`:`<input id="${id}">`}</label>`).join('')}<button id="run">다시 실행</button></section><div><section><canvas id="c1"></canvas><canvas id="c2" style="margin-top:12px"></canvas></section><section id="out" aria-live="polite"></section></div>`;
+ m[3].forEach(([id])=>{const e=$('#'+id);e.value=v[id];e.oninput=()=>{v[id]=e.value;label(e);clearTimeout(tm);tm=setTimeout(()=>run(m),200)};label(e)});
+ $('#run').onclick=()=>run(m);run(m)}
+const label=e=>{if(e.type=='range')e.nextElementSibling.textContent=e.value};
+function run(m){const v=state[m[0]],c1=$('#c1'),c2=$('#c2');
+ try{const r=m[4](v);$('#out').innerHTML=r.h;c1.style.display=r.S.length?'':'none';c2.style.display=r.S2?'':'none';plot(c1,r.S,r.o);if(r.S2)plot(c2,r.S2);
+  const h=load('me-hist',[]).filter(x=>x.k!=m[0]);h.unshift({k:m[0],n:m[1],t:new Date().toLocaleTimeString('ko-KR'),v});save('me-hist',h.slice(0,6))}
+ catch(e){$('#out').innerHTML='<b style="color:var(--b)">계산할 수 없습니다:</b> '+esc(e.message);c1.style.display=c2.style.display='none'}}
+document.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k)go(b.dataset.k);if(b.dataset.h){const x=load('me-hist',[])[b.dataset.h];state[x.k]=x.v;go(x.k)}};
+$('#th').onclick=()=>{const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme=='dark':matchMedia('(prefers-color-scheme:dark)').matches;d.dataset.theme=dark?'light':'dark';go(cur)};
+let rw=innerWidth;onresize=()=>{if(innerWidth!=rw){rw=innerWidth;go(cur)}};
+go('home');
+['gesturestart','gesturechange','dblclick'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','0'].includes(e.key))e.preventDefault()});
+</script></body></html>

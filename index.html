@@ -2,9 +2,9 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>MATH ENGINE</title>
-<meta name="claude:search" content="MATH ENGINE은 최적화, 그래프, 통계, 확률, 수학적 모델링, 행렬, 기하를 계산하고 시각화하는 수학 도구입니다. 값을 바꾸면 결과와 그래프가 바로 갱신됩니다.">
+<meta name="claude:search" content="MATH ENGINE은 최적화, 그래프, 통계, 확률, 수학적 모델링, 행렬, 기하를 계산하고 시각화하는 수학 도구입니다. 값을 바꾸면 결과, 그래프, 변화 추세 설명이 바로 갱신됩니다. 윗첨자 지수 버튼과 사진으로 식을 입력하는 기능이 있습니다.">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=STIX+Two+Text:wght@600&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.1/math.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mathjs@12.4.1/lib/browser/math.js"></script>
 <style>
 :root{--bg:#eef2f6;--pn:#fff;--tx:#14233b;--mu:#5b6a80;--ln:#ccd6e2;--a:#1f5fbf;--b:#c2571a;--c:#13806b;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1a2e;--pn:#15243d;--tx:#e6edf7;--mu:#95a6c0;--ln:#2b3f60;--a:#6ea8ff;--b:#ffa45c;--c:#4fd1b5;color-scheme:dark}}
@@ -27,10 +27,19 @@ html,body,body *{touch-action:pan-x pan-y}input[type=range]{touch-action:pan-y}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 input,select,textarea{font-size:16px}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;border:0;border-radius:0;padding:0;margin:4px 0;height:28px;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--ln)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border:0;border-radius:50%;background:var(--a)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--ln)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:var(--a)}
+.kb{display:flex;flex-wrap:wrap;gap:4px;margin:-2px 0 10px}.kb button{min-width:36px;padding:5px 8px}.kb .on{background:var(--a);color:var(--pn)}
+.ph{margin:-2px 0 10px}.ph small{display:block;color:var(--mu)}
+figure{margin:0 0 18px}figure h3{margin:0 0 6px;font-size:15px}figure canvas{height:250px}figcaption{margin-top:6px}
+.k{display:inline-block;margin-right:10px;white-space:nowrap}.k i{display:inline-block;width:12px;height:4px;vertical-align:middle;margin-right:4px}
 </style></head><body>
-<header><h1>MATH ENGINE <button id="th">밝기 전환</button></h1><nav id="nv"></nav></header><main id="mn"></main>
+<header><h1>MATH ENGINE</h1><nav id="nv"></nav></header><main id="mn"></main>
 <script>
-const $=s=>document.querySelector(s),M=math;
+const $=s=>document.querySelector(s),M=window.math;
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -62,10 +71,14 @@ const Core={
  bisect(g,a,b){let ga=g(a);for(let i=0;i<60;i++){const m=(a+b)/2,v=g(m);if(ga*v<=0)b=m;else{a=m;ga=v}}return(a+b)/2},
  roots(g,a,b){const r=[],X=range(a,b,800);X.slice(1).forEach((x,i)=>{const u=g(X[i]),v=g(x);let t=null;if(Math.abs(u)<1e-10)t=X[i];else if(u*v<0){const m=this.bisect(g,X[i],x);if(Math.abs(g(m))<1e-5)t=m}if(t!==null&&!r.some(q=>Math.abs(q-t)<(b-a)/400))r.push(t)});return r}
 };
-const fn=e=>{const c=M.compile(e);return(x,a=1,y=0)=>{const v=c.evaluate({x,y,a,ln:Math.log});return typeof v=='number'?v:NaN}};
+const SUP={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','ⁿ':'n','ˣ':'x','ᵃ':'a','⁻':'-','⁺':'+','⁽':'(','⁾':')'};
+const SUPR=new RegExp('['+Object.keys(SUP).join('')+']+','g');
+const unsup=s=>s.replace(SUPR,m=>{const t=[...m].map(c=>SUP[c]).join('');return/^\d+$/.test(t)?'^'+t:'^('+t+')'}).replace(/−/g,'-');
+const toSup=s=>[...s].map(c=>Object.keys(SUP).find(k=>SUP[k]==c)||c).join('');
+const fn=e=>{const c=M.compile(unsup(e));return(x,a=1,y=0,n=2)=>{const v=c.evaluate({x,y,a,n,ln:Math.log});return typeof v=='number'?v:NaN}};
 
 // 그리기
-function plot(cv,S,o={}){const W=cv.clientWidth,H=330,d=devicePixelRatio||1;cv.width=W*d;cv.height=H*d;const g=cv.getContext('2d');g.scale(d,d);
+function plot(cv,S,o={}){const W=cv.clientWidth,H=cv.clientHeight||330,d=devicePixelRatio||1;cv.width=W*d;cv.height=H*d;const g=cv.getContext('2d');g.scale(d,d);
  const P=S.flatMap(s=>s.p).filter(p=>p.every(Number.isFinite));if(!P.length)return;
  const ext=i=>{const v=P.map(p=>p[i]).sort((a,b)=>a-b);let l=v[0],h=v[v.length-1];if(h==l){l--;h++}const m=(h-l)*.07;return[l-m,h+m]};
  let[x0,x1]=o.x||ext(0),[y0,y1]=o.y||ext(1);
@@ -77,6 +90,11 @@ function plot(cv,S,o={}){const W=cv.clientWidth,H=330,d=devicePixelRatio||1;cv.w
   if(s.t=='dot')s.p.forEach(p=>{g.beginPath();g.arc(X(p[0]),Y(p[1]),4,0,7);g.fill()});
   else if(s.t=='bar'){const w=Math.max(1,W/(x1-x0)*(s.w||.8));s.p.forEach(p=>{g.globalAlpha=.65;g.fillRect(X(p[0])-w/2,Y(p[1]),w,Y(0)-Y(p[1]));g.globalAlpha=1})}
   else{g.beginPath();let on=0,py=0;s.p.forEach(p=>{const y=Y(p[1]);if(!Number.isFinite(y)||(on&&Math.abs(y-py)>H*2)){on=0;return}on?g.lineTo(X(p[0]),y):g.moveTo(X(p[0]),y);on=1;py=y});if(s.t=='poly'){g.closePath();g.globalAlpha=.18;g.fill();g.globalAlpha=1}g.stroke()}})}
+
+const trend=a=>{const d=a.slice(1).map((v,i)=>v-a[i]);if(!d.every(Number.isFinite))return'정의되지 않는 구간이 있음';const e=1e-9;return d.every(v=>Math.abs(v)<e)?'일정':d.every(v=>v>=-e)?'계속 증가':d.every(v=>v<=e)?'계속 감소':'증가와 감소가 섞임'};
+const key=(c,t)=>`<span class="k"><i style="background:var(${c})"></i>${t}</span>`;
+const r4=v=>f(+v.toFixed(4)),sg_=v=>(v>0?'+':'')+r4(v);
+const uses=(e,name)=>{try{return M.parse(unsup(e)).filter(n=>n.isSymbolNode&&n.name==name).length>0}catch{return false}};
 
 // 모듈: [키, 이름, 설명, 입력[id,라벨,기본값,선택지], 실행]
 const COL=['--a','--b','--c'];
@@ -90,39 +108,65 @@ const mods=[
  h+='<h3>선택지 효율 점수 (낮을수록 좋은 항목을 0~1 정규화)</h3>'+tbl(R.map((r,i)=>[i+1,esc(r[0]),f(+r[1].toFixed(1))+'점']));
  const cx=sum(V.map(p=>p[0]))/V.length,cy=sum(V.map(p=>p[1]))/V.length,poly=[...V].sort((p,q)=>Math.atan2(p[1]-cy,p[0]-cx)-Math.atan2(q[1]-cy,q[0]-cx));
  return{h,S:V.length?[{p:poly,t:'poly'},{p:V,t:'dot'},...(unb?[]:[{p:[V[0]],t:'dot',c:'--b'}])]:[]}}],
-['graph','그래프','2D·3D 함수, 근·극값·교점',[['mode','모드','2D',['2D','3D']],['ex','식 (2D는 줄마다 하나, 3D는 x,y)','a*sin(x)\nx^2/8-1'],['a','변수 a','1','r:-5:5'],['lo','x 최소','-8'],['hi','x 최대','8'],['zm','확대','1','r:0.2:5'],['rot','3D 회전','35','r:0:360']],v=>{
- const a=+v.a,m=(+v.lo+ +v.hi)/2,hw=(v.hi-v.lo)/2/v.zm,l=m-hw,r=m+hw;if(!(r>l))throw Error('x 최소는 최대보다 작아야 합니다.');
- if(v.mode=='3D'){const F=fn(v.ex.split('\n')[0]),t=v.rot*Math.PI/180,G=range(l,r,28),pr=(x,y)=>{const z=F(x,a,y),u=x-m,w=y-m;return[u*Math.cos(t)-w*Math.sin(t),(u*Math.sin(t)+w*Math.cos(t))*.45+z]};
+['graph','그래프','2D·3D 함수, 근·극값·교점',[['mode','모드','2D',['2D','3D']],['ex','식 (2D는 줄마다 하나, 3D는 x,y)','a*sin(x)\nx^2/8-1'],['a','변수 a','1','r:-5:5'],['n','지수 n (식에 xⁿ 사용)','2','r:0:8'],['lo','x 최소','-8'],['hi','x 최대','8'],['zm','확대','1','r:0.2:5'],['rot','3D 회전','35','r:0:360']],v=>{
+ const a=+v.a,nn=+v.n,m=(+v.lo+ +v.hi)/2,hw=(v.hi-v.lo)/2/v.zm,l=m-hw,r=m+hw;if(!(r>l))throw Error('x 최소는 최대보다 작아야 합니다.');
+ if(v.mode=='3D'){const F=fn(v.ex.split('\n')[0]),t=v.rot*Math.PI/180,G=range(l,r,28),pr=(x,y)=>{const z=F(x,a,y,nn),u=x-m,w=y-m;return[u*Math.cos(t)-w*Math.sin(t),(u*Math.sin(t)+w*Math.cos(t))*.45+z]};
   return{h:AP+'z = '+esc(v.ex.split('\n')[0])+' 곡면 (첫 번째 식)',S:[...G.map(y=>({p:G.map(x=>pr(x,y))})),...G.map(x=>({p:G.map(y=>pr(x,y)),c:'--c'}))],o:{bare:1}}}
- const E=v.ex.split('\n').filter(s=>s.trim()),F=E.map(e=>{const g=fn(e);return x=>g(x,a)});let h=AP+'구간 ['+f(l)+', '+f(r)+'] 수치 분석';
+ const E=v.ex.split('\n').filter(s=>s.trim()),F=E.map(e=>{const g=fn(e);return x=>g(x,a,0,nn)});let h=AP+'구간 ['+f(l)+', '+f(r)+'] 수치 분석';
  const S=F.map((g,i)=>({p:range(l,r,700).map(x=>[x,g(x)]),c:COL[i%3]}));
  F.forEach((g,i)=>{const d=x=>(g(x+1e-5)-g(x-1e-5))/2e-5,cr=Core.roots(d,l,r).filter(x=>Math.abs(d(x))<1e-3),cut=[l,...cr,r],inc=[];
   cut.slice(1).forEach((b,k)=>{if(d((cut[k]+b)/2+1e-4)>0)inc.push(`(${f(+cut[k].toFixed(3))}, ${f(+b.toFixed(3))})`)});
   const ys=S[i].p.map(p=>p[1]);let I=0,n=1000,q=(r-l)/n;for(let k=0;k<=n;k++)I+=g(l+k*q)*(k==0||k==n?1:k%2?4:2);
   h+=`<h3>y = ${esc(E[i])}</h3>`+tbl([['근',Core.roots(g,l,r).map(x=>f(+x.toFixed(5))).join(', ')||'없음'],['극값',cr.filter(x=>(d(x-.01)*d(x+.01))<0).map(x=>`(${x.toFixed(3)}, ${g(x).toFixed(3)})`).join(' ')||'없음'],['증가 구간',inc.join(' ')||'없음'],['정적분 (심프슨)',f(I*q/3)],['f′(중앙)',f(+d(m).toFixed(6))]]);
   F.slice(i+1).forEach((k,j)=>{h+=`교점 (식 ${i+1}, ${i+j+2}): `+(Core.roots(x=>g(x)-k(x),l,r).map(x=>`(${x.toFixed(3)}, ${g(x).toFixed(3)})`).join(' ')||'없음')+'<br>'})});
+ h+='<h3>값의 변화 추세</h3>';
+ E.forEach((e,i)=>{const xs=range(l,r,4),ys=xs.map(F[i]);
+  h+=`<p><b>y = ${esc(e)}</b>: x가 커질 때 (아래 표본 기준) ${trend(ys)}</p>`+tbl([['x','y','직전 대비'],...xs.map((x,k)=>[r4(x),r4(ys[k]),k?sg_(ys[k]-ys[k-1]):'–'])]);
+  const x0=l+(r-l)*.75,g=fn(e);
+  [['a',a,[-2,-1,0,1,2].map(d=>a+d)],['n',nn,[-2,-1,0,1,2].map(d=>nn+d).filter(q=>q>=0)]].forEach(([nm,now,vals])=>{if(!uses(e,nm))return;const out=vals.map(q=>g(x0,nm=='a'?q:a,0,nm=='n'?q:nn));
+   h+=`<p>x=${r4(x0)} 에서 ${nm} 값이 커지면: ${trend(out)}</p>`+tbl([[nm,'y'],...vals.map((q,k)=>[r4(q)+(Math.abs(q-now)<1e-9?' (현재)':''),r4(out[k])])])})});
  const Y=S.flatMap(s=>s.p.map(p=>p[1])).filter(Number.isFinite).sort((p,q)=>p-q),lo=Y[Y.length*.02|0],hi=Y[Y.length*.98|0],pad=(hi-lo)*.15||1;
  return{h,S,o:{x:[l,r],y:Y.length?[lo-pad,hi+pad]:[-1,1]}}}],
 ['stat','통계','기술통계, 상관, 회귀',[['x','x 데이터','1 2 3 4 5 6 7 8'],['y','y 데이터 (선택)','52 55 61 60 68 71 75 80'],['k','히스토그램 구간 수','5']],v=>{
  const x=nums(v.x),y=nums(v.y);if(x.length<2)throw Error('데이터가 2개 이상 필요합니다.');const t=y.length?y:x,s=Core.stats(t),k=Math.max(1,Math.min(50,v.k|0)),w=(s.max-s.min)/k||1,B=Array(k).fill(0);t.forEach(u=>B[Math.min(k-1,(u-s.min)/w|0)]++);
  const fr=M.fraction(t.map(String)),mu=M.divide(fr.reduce((p,q)=>M.add(p,q)),s.n);
  let h=`<b>${y.length?'y':'x'} 데이터 ${s.n}개</b>`+tbl([['평균',EX+M.format(mu,{fraction:'ratio'})+' ≈ '+f(s.mean)],['중앙값',f(s.med)],['최빈값',s.mode.slice(0,10).join(', ')||'없음'],['Q1 / Q3',f(s.q1)+' / '+f(s.q3)],['최소 / 최대',f(s.min)+' / '+f(s.max)],['분산 (모 / 표본)',AP+f(s.vp)+' / '+f(s.vs)],['표준편차 (모 / 표본)',AP+f(Math.sqrt(s.vp))+' / '+f(Math.sqrt(s.vs))]]);
- const S=[];if(y.length){if(x.length!=y.length)throw Error('x와 y의 개수가 같아야 합니다.');const g=Core.reg(x,y);h+=AP+`회귀선 y = ${f(g.m)}x + ${f(g.b)}<br>상관계수 r = ${f(g.r)}, 결정계수 r² = ${f(g.r**2)}<br>추세: ${g.m>0?'증가':g.m<0?'감소':'변화 없음'}`;const e=[Math.min(...x),Math.max(...x)];S.push({p:x.map((u,i)=>[u,y[i]]),t:'dot'},{p:e.map(u=>[u,g.m*u+g.b]),c:'--b'})}
+ if(y.length&&x.length!=y.length)throw Error('x와 y의 개수가 같아야 합니다.');
+ const idx=t.map((_,i)=>i+1),n=s.n,line=c=>[[1,c],[n,c]],ord=Core.reg(idx,t),sd=Math.sqrt(s.vp),above=t.filter(u=>u>s.mean).length,G=[];
+ if(y.length){const g=Core.reg(x,y),e=[Math.min(...x),Math.max(...x)],ar=Math.abs(g.r),str=ar>=.8?'강한':ar>=.5?'중간 정도의':ar>=.2?'약한':'거의 없는';
+  h+=AP+`회귀선 y = ${f(g.m)}x + ${f(g.b)}<br>상관계수 r = ${f(g.r)}, 결정계수 r² = ${f(g.r**2)}`;
+  G.push({title:'x와 y의 관계 (산점도·회귀선)',S:[{p:x.map((u,i)=>[u,y[i]]),t:'dot'},{p:e.map(u=>[u,g.m*u+g.b]),c:'--b'}],text:Number.isFinite(g.r)?key('--a','자료')+key('--b','회귀선')+`<br>x가 1 커지면 y는 평균적으로 약 <b>${sg_(g.m)}</b> 변합니다. ${str} ${g.m>0?'양의':'음의'} 상관입니다. 직선이 y 변동의 약 ${f(+(g.r**2*100).toFixed(1))}%를 설명합니다. 상관이 곧 원인은 아닙니다.`:'x 또는 y가 모두 같아 상관을 구할 수 없습니다.'})}
+ const jumps=t.slice(1).map((u,i)=>u-t[i]),bi=jumps.reduce((k,d,i)=>Math.abs(d)>Math.abs(jumps[k])?i:k,0);
+ G.push({title:'변량 순서에 따른 값',S:[{p:t.map((u,i)=>[i+1,u])},{p:t.map((u,i)=>[i+1,u]),t:'dot'},{p:line(s.mean),c:'--b'},{p:line(s.med),c:'--c'}],
+  text:key('--a','변량')+key('--b','평균 '+r4(s.mean))+key('--c','중앙값 '+r4(s.med))+`<br>처음 ${r4(t[0])}에서 마지막 ${r4(t[n-1])}로 ${sg_(t[n-1]-t[0])} 변했고, ${trend(t)}입니다. 추세선 기준으로 한 칸마다 약 ${sg_(ord.m)}입니다. 가장 큰 변화는 ${bi+1}→${bi+2}번째(${sg_(jumps[bi])})이며, 평균보다 큰 값은 ${above}개입니다.`});
+ let acc=0,sq=0;const cm=[],cs=[];t.forEach((u,i)=>{acc+=u;sq+=u*u;const mm=acc/(i+1);cm.push([i+1,mm]);cs.push([i+1,Math.sqrt(Math.max(0,sq/(i+1)-mm*mm))])});
+ G.push({title:'자료가 쌓일 때 평균·표준편차',S:[{p:cm},{p:cm,t:'dot'},{p:cs,c:'--c'},{p:cs,t:'dot',c:'--c'}],
+  text:key('--a','누적 평균')+key('--c','누적 표준편차')+`<br>k번째까지의 자료로 계산한 값입니다. 평균은 ${r4(cm[0][1])} → ${r4(s.mean)}, 표준편차는 0 → ${r4(sd)}로 변했습니다. 새 값이 기존 평균보다 크면 평균이 오르고 작으면 내려갑니다.`});
+ const top=Math.max(...B),ti=B.indexOf(top),skew=s.mean-s.med;
+ G.push({title:'도수분포 (히스토그램)',S:[{p:B.map((c,i)=>[s.min+(i+.5)*w,c]),t:'bar',w:w*.95}],o:{x:[s.min,s.min+k*w],y:[0,top*1.15]},
+  text:`가로는 값, 세로는 개수입니다. 가장 많은 구간은 ${r4(s.min+ti*w)} ~ ${r4(s.min+(ti+1)*w)} (${top}개)입니다. ${Math.abs(skew)<sd*.1?'평균과 중앙값이 비슷해 한쪽 치우침이 작아 보입니다.':skew>0?'평균이 중앙값보다 커서 큰 값 쪽 영향이 있습니다.':'평균이 중앙값보다 작아 작은 값 쪽 영향이 있습니다.'} 약 68% 비교용 구간(평균±표준편차)은 ${r4(s.mean-sd)} ~ ${r4(s.mean+sd)}이고, 실제로는 ${t.filter(u=>Math.abs(u-s.mean)<=sd+1e-9).length}/${n}개가 들어갑니다.`});
+ const span=(s.max-s.min)||1,added=range(s.min-span,s.max+span,120).map(q=>[q,Core.stats([...t,q])]);
+ G.push({title:'변량 하나를 더 넣으면?',S:[{p:added.map(([q,z])=>[q,z.mean])},{p:added.map(([q,z])=>[q,z.med]),c:'--c'}],
+  text:key('--a','새 평균')+key('--c','새 중앙값')+`<br>가로는 추가하는 값입니다. 추가값이 1 커지면 평균은 1/${n+1}씩 계속 커지지만, 중앙값은 가운데 근처에서만 변합니다. 그래서 평균은 극단값에 더 민감합니다.`});
+ const chg=[['현재',t],['모두 +10',t.map(u=>u+10)],['모두 ×2',t.map(u=>u*2)],['최댓값만 +10',t.map((u,i)=>i==t.indexOf(s.max)?u+10:u)]];
+ h+='<h3>변량을 바꿀 때 값의 변화</h3>'+tbl([['변화','평균','중앙값','모분산','표준편차'],...chg.map(([nm,d])=>{const z=Core.stats(d);return[nm,r4(z.mean),r4(z.med),r4(z.vp),r4(Math.sqrt(z.vp))]})])+'<p>모두 더하면 평균·중앙값만 이동하고 흩어짐은 그대로입니다. 모두 2배 하면 평균·표준편차는 2배, 분산은 4배가 됩니다.</p>';
  h+=steps(['평균 = Σx / n','모분산 = Σ(x−평균)² / n, 표본분산은 n−1','r = Sxy / √(Sxx·Syy)']);
- return{h,S:S.length?S:[{p:x.map((u,i)=>[i+1,u])},{p:x.map((u,i)=>[i+1,u]),t:'dot'}],S2:[{p:B.map((n,i)=>[s.min+(i+.5)*w,n]),t:'bar',w:w*.95}]}}],
+ return{h,G}}],
 ['prob','확률','실험, 순열·조합, 몬테카를로',[['kind','실험','동전',['동전','주사위 (6이 나올 횟수)','몬테카를로 π']],['m','한 번에 던지는 수','10'],['N','시행 횟수','1000','r:10:20000'],['n','n (순열·조합)','10'],['r','r','3']],v=>{
  const N=+v.N,n=+v.n,r=+v.r,m=+v.m;if(![n,r,m].every(Number.isInteger)||r<0||r>n||n>1000||m<1||m>100)throw Error('0≤r≤n≤1000, 던지는 수는 1~100의 정수입니다.');
  let h=EX+`${n}P${r} = ${Core.nPr(n,r)}<br>${EX}${n}C${r} = ${Core.nCr(n,r)}<br>`;h=`<div style="overflow-wrap:anywhere">${h}</div>`;
  if(v.kind[0]=='몬'){let k=0,I=[],O=[],C=[];for(let i=1;i<=N;i++){const x=Math.random(),y=Math.random(),q=x*x+y*y<=1;k+=q;if(i<=3000)(q?I:O).push([x,y]);if(i%(N/100|0||1)==0)C.push([i,4*k/i])}
-  return{h:h+AP+`π 추정 = ${f(4*k/N)} (오차 ${f(Math.abs(4*k/N-Math.PI))})`,S:[{p:I,t:'dot'},{p:O,t:'dot',c:'--b'}],o:{eq:1},S2:[{p:C},{p:[[0,Math.PI],[N,Math.PI]],c:'--b'}]}}
+  return{cap:key('--a','원 안의 점')+key('--b','원 밖의 점')+'<br>원 안 비율 × 4가 π의 추정값입니다.',cap2:key('--a','π 추정값')+key('--b','실제 π')+'<br>시행이 늘수록 오차가 대체로 줄어듭니다.',h:h+AP+`π 추정 = ${f(4*k/N)} (오차 ${f(Math.abs(4*k/N-Math.PI))})`,S:[{p:I,t:'dot'},{p:O,t:'dot',c:'--b'}],o:{eq:1},S2:[{p:C},{p:[[0,Math.PI],[N,Math.PI]],c:'--b'}]}}
  const p=v.kind=='동전'?.5:1/6,D=Core.binom(m,p),H=Array(m+1).fill(0),C=[];let tot=0;for(let i=1;i<=N;i++){let k=0;for(let j=0;j<m;j++)k+=Math.random()<p;H[k]++;tot+=k;if(i%(N/100|0||1)==0)C.push([i,tot/(i*m)])}
  h+=`이론 확률 p = ${v.kind=='동전'?'1/2':'1/6'}, 실험 상대도수 = ${f(tot/N/m)}`+tbl([['성공 횟수','이론 (이항)','실험'],...D.map((d,k)=>[k,f(+d.toFixed(5)),f(+(H[k]/N).toFixed(5))])]);
- const mu=m*p,sd=Math.sqrt(mu*(1-p));return{h:h+'<p>첫 그래프: 막대=실험, 점=이론, 선=정규근사. 둘째: 큰 수의 법칙.</p>',S:[{p:H.map((u,k)=>[k,u/N]),t:'bar'},{p:D.map((d,k)=>[k,d]),t:'dot',c:'--b'},{p:range(0,m,200).map(x=>[x,Math.exp(-((x-mu)/sd)**2/2)/sd/Math.sqrt(2*Math.PI)]),c:'--c'}],S2:[{p:C},{p:[[0,p],[N,p]],c:'--b'}]}}],
+ const mu=m*p,sd=Math.sqrt(mu*(1-p));return{h,cap:key('--a','실험 (막대)')+key('--b','이론 (점)')+key('--c','정규근사 (선)')+`<br>가로는 성공 횟수입니다. 평균 ${r4(mu)}회 근처가 가장 자주 나옵니다. 시행 횟수가 많을수록 막대가 점에 가까워지는 경향이 있습니다.`,cap2:key('--a','누적 상대도수')+key('--b','이론 확률')+'<br>가로는 시행 횟수입니다. 처음에는 크게 흔들리고, 횟수가 늘수록 이론 확률에 가까워지는 경향이 있습니다(큰 수의 법칙).',S:[{p:H.map((u,k)=>[k,u/N]),t:'bar'},{p:D.map((d,k)=>[k,d]),t:'dot',c:'--b'},{p:range(0,m,200).map(x=>[x,Math.exp(-(((x-mu)/sd)**2)/2)/sd/Math.sqrt(2*Math.PI)]),c:'--c'}],S2:[{p:C},{p:[[0,p],[N,p]],c:'--b'}]}}],
 ['model','모델링','인구, 저축, 냉각, 운동',[['kind','모델','인구 (지수)',['인구 (지수)','인구 (로지스틱)','저축','냉각','등속·등가속']],['p0','초깃값 (인구/원금/온도/위치)','100'],['k','비율 (성장률·월이율·냉각상수) 또는 속도','0.08'],['q','수용한계 / 월 저축액 / 주변온도 / 가속도','1000'],['T','예측 시간 (저축은 개월)','60','r:1:300']],v=>{
  const[p,k,q,T]=[v.p0,v.k,v.q,v.T].map(Number);if([p,k,q,T].some(isNaN))throw Error('숫자를 입력하세요.');const i=['인구 (지수)','인구 (로지스틱)','저축','냉각','등속·등가속'].indexOf(v.kind);if(i==1&&(p<=0||q<=0))throw Error('로지스틱 모델은 초깃값과 수용한계가 양수여야 합니다.');
  const g=[t=>p*Math.exp(k*t),t=>q/(1+(q/p-1)*Math.exp(-k*t)),t=>k?p*(1+k)**t+q*((1+k)**t-1)/k:p+q*t,t=>q+(p-q)*Math.exp(-k*t),t=>p+k*t+q*t*t/2][i];
  const F=['P = P₀e^(rt) (r<0이면 감소)','P = K / (1+(K/P₀−1)e^(−rt))','A = P(1+i)ⁿ + M((1+i)ⁿ−1)/i (월말 납입)','T = Tₛ+(T₀−Tₛ)e^(−kt)','s = s₀+vt+at²/2'][i];
- return{h:F+'<br>'+AP+`<b>t=${T}일 때 ${f(g(T))}</b>`+tbl([0,.25,.5,.75,1].map(u=>['t = '+f(T*u),f(g(T*u))])),S:[{p:range(0,T,300).map(t=>[t,g(t)])}]}}],
+ const us=[0,.25,.5,.75,1],ys=us.map(u=>g(T*u));
+ const cmp=i==4?'':`<h3>${i==2?'월이율':'비율 k'}에 따른 t=${T}의 값</h3>`+tbl([['k','값'],...[.5,1,1.5].map(m=>{const K=k*m,z=[()=>p*Math.exp(K*T),()=>q/(1+(q/p-1)*Math.exp(-K*T)),()=>K?p*(1+K)**T+q*((1+K)**T-1)/K:p+q*T,()=>q+(p-q)*Math.exp(-K*T)][i]();return[r4(K)+(m==1?' (현재)':''),f(z)]})]);
+ return{cap:`가로는 시간, 세로는 값입니다. ${f(g(0))}에서 ${f(g(T))}까지 ${trend(range(0,T,100).map(g))}입니다.`,h:F+'<br>'+AP+`<b>t=${T}일 때 ${f(g(T))}</b>`+tbl([['시간','값','직전 대비'],...us.map((u,j)=>['t = '+f(T*u),f(ys[j]),j?sg_(ys[j]-ys[j-1]):'–'])])+cmp,S:[{p:range(0,T,300).map(t=>[t,g(t)])}]}}],
 ['mat','행렬·기하','행렬, 도형, 좌표 변환',[['A','행렬 A (행은 줄바꿈)','2 1\n1 1'],['B','행렬 B','1 0\n0 -1'],['P','도형 꼭짓점 (x y)','0 0\n4 0\n4 3'],['tr','변환','회전',['회전','확대','x축 대칭','y축 대칭','이동','행렬 A']],['s','각도 / 배율 / 이동량','60'],['solid','입체','구',['구','원기둥','원뿔','직육면체']],['dim','치수 (r / r h / a b c)','3']],v=>{
  const Fm=s=>{const R=rows(s);if(!R.length||R.some(r=>r.length!=R[0].length)||R.length>8||R[0].length>8)throw Error('행렬은 8×8 이하의 직사각형이어야 합니다.');return M.fraction(R.map(r=>r.map(String)))};
  const A=Fm(v.A),B=Fm(v.B),show=m=>Array.isArray(m)?tbl(m.map(r=>r.map(e=>M.format(e,{fraction:'ratio'})))):M.format(m,{fraction:'ratio'}),tryq=(n,g)=>{try{return`<h3>${n}</h3>`+EX+show(g())}catch{return`<h3>${n}</h3>정의되지 않습니다 (크기 또는 det=0).`}};
@@ -137,28 +181,114 @@ const mods=[
  return{h,S:[{p:P,t:'poly'},{p:Q,t:'poly',c:'--b'}],o:{eq:1}}}]
 ];
 
-const tests=[['최적화: max 3x+2y',()=>{const r=Core.lp([3,2],[[1,1,'<=',4],[1,0,'<=',2]],1);return r.z(r.V[0])==10}],['그래프: x²−4의 근',()=>{const r=Core.roots(x=>x*x-4,-5,5);return r.length==2&&Math.abs(r[1]-2)<1e-6}],['통계: 평균·분산',()=>{const s=Core.stats([2,4,4,4,5,5,7,9]);return s.mean==5&&s.vp==4}],['회귀: y=2x+1',()=>{const g=Core.reg([1,2,3],[3,5,7]);return g.m==2&&g.b==1}],['확률: 10C3, 이항분포 합',()=>Core.nCr(10,3)==120n&&Math.abs(sum(Core.binom(10,.5))-1)<1e-12],['모델링: ln 함수',()=>Math.abs(fn('ln(e^2)')(0)-2)<1e-12],['행렬: 행렬식',()=>M.det([[2,1],[1,1]])==1],['기하: 3-4 삼각형 넓이',()=>Core.area([[0,0],[4,0],[4,3]])==6]];
+// 인수분해·근 (BigInt 유리수 연산)
+const ab=n=>n<0n?-n:n,gcd=(a,b)=>b?gcd(b,a%b):ab(a);
+const Q=(n,d=1n)=>{const g=gcd(n,d)*(d<0n?-1n:1n);return[n/g,d/g]};
+const qa=(a,b)=>Q(a[0]*b[1]+b[0]*a[1],a[1]*b[1]),qm=(a,b)=>Q(a[0]*b[0],a[1]*b[1]);
+const trim=p=>{while(p.length>1&&!p[p.length-1][0])p.pop();return p};
+const padd=(a,b)=>trim(range(0,1,Math.max(a.length,b.length,2)-1).slice(0,Math.max(a.length,b.length)).map((_,i)=>qa(a[i]||Q(0n),b[i]||Q(0n))));
+const pmul=(a,b)=>{if(a.length+b.length>12)throw Error('10차 이하만 지원합니다.');const r=Array.from({length:a.length+b.length-1},()=>Q(0n));a.forEach((u,i)=>b.forEach((v,j)=>r[i+j]=qa(r[i+j],qm(u,v))));return trim(r)};
+function parsePoly(src){const s=src.replace(/\s|\*\*/g,m=>m=='**'?'^':'').replace(/−/g,'-');const u=unsup(s);const T=u.match(/\d+(\.\d+)?|[x()+\-*\/^]|./g)||[];let i=0;
+ const bad=()=>{throw Error('식을 확인하세요. 예: x^3-6x^2+11x-6 또는 (x+1)(x-2)=4')};
+ const atom=()=>{const t=T[i++];if(t=='x')return[Q(0n),Q(1n)];if(t=='('){const e=expr();if(T[i++]!=')')bad();return e}if(/^\d/.test(t||'')){const[a,b='']=t.split('.');return[Q(BigInt(a+b),10n**BigInt(b.length))]}bad()};
+ const factor=()=>{if(T[i]=='-'){i++;return pmul([Q(-1n)],factor())}if(T[i]=='+'){i++;return factor()}let p=atom();if(T[i]=='^'){i++;const n=Number(T[i++]);if(!Number.isInteger(n)||n>10)bad();let r=[Q(1n)];for(let k=0;k<n;k++)r=pmul(r,p);p=r}return p};
+ const term=()=>{let p=factor();for(;;){if(T[i]=='*'){i++;p=pmul(p,factor())}else if(T[i]=='/'){i++;const d=factor();if(d.length>1||!d[0][0])throw Error('0이 아닌 상수로만 나눌 수 있습니다.');p=pmul(p,[Q(d[0][1],d[0][0])])}else if(T[i]=='x'||T[i]=='('||/^\d/.test(T[i]||''))p=pmul(p,factor());else return p}};
+ const expr=()=>{let p=term();while(T[i]=='+'||T[i]=='-'){const m=T[i++]=='-',q=term();p=padd(p,m?pmul([Q(-1n)],q):q)}return p};
+ const side=u.split('=');if(side.length>2)bad();const r=expr();if(side.length==1){if(i<T.length)bad();return r}if(T[i++]!='=')bad();const q=expr();if(i<T.length)bad();return padd(r,pmul([Q(-1n)],q))}
+const divs=n=>{n=Number(ab(n));const r=[];for(let k=1;k*k<=n;k++)if(n%k==0){r.push(BigInt(k));if(k*k!=n)r.push(BigInt(n/k))}return r};
+const pdiv=(f,g)=>{const r=[...f],m=g.length-1,q=Array(f.length-m).fill(0n);for(let i=q.length-1;i>=0;i--){if(r[i+m]%g[m])return null;q[i]=r[i+m]/g[m];g.forEach((c,j)=>r[i+j]-=q[i]*c)}return r.some(c=>c)?null:q};
+const at=(p,x)=>p.reduceRight((s,c)=>s*x+c,0n);
+function findFactor(f){if(!f[0])return[0n,1n];const lead=f[f.length-1];
+ for(const q of divs(lead))for(const n of divs(f[0]))for(const g of[[-n,q],[n,q]])if(gcd(n,q)==1n&&pdiv(f,g))return g;
+ if(f.length<5)return null;const A=divs(f[0]),B=divs(at(f,1n)),C=divs(at(f,-1n));
+ for(const c0 of A)for(const c of[c0,-c0])for(const u of B)for(const g1 of[u,-u])for(const w of C)for(const g2 of[w,-w]){if((g1+g2)%2n)continue;const a=(g1+g2)/2n-c,b=(g1-g2)/2n;if(a>0n&&lead%a==0n&&pdiv(f,[c,b,a]))return[c,b,a]}return null}
+function factorPoly(p){const L=p.reduce((l,c)=>l/gcd(l,c[1])*c[1],1n);let f=p.map(c=>c[0]*(L/c[1]));let g=f.reduce((a,c)=>gcd(a,c),0n);if(f[f.length-1]<0n)g=-g;f=f.map(c=>c/g);
+ if(f.some(c=>ab(c)>1000000n))throw Error('계수가 너무 큽니다 (정수화 후 100만 이하).');const F=[];while(f.length>1){const h=findFactor(f);if(!h){F.push(f);break}F.push(h);f=pdiv(f,h)}return{k:Q(g,L),F}}
+const sup=n=>String(n).replace(/\d/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+const pstr=c=>c.map((v,i)=>[v,i]).reverse().filter(e=>e[0]).map(([v,i],k)=>(k?v<0n?' − ':' + ':v<0n?'−':'')+(ab(v)!=1n||!i?ab(v):'')+(i?'x'+(i>1?sup(i):''):'')).join('')||'0';
+const qs=([n,d])=>d==1n?String(n):n+'/'+d;
+function quad([c,b,a]){const D=b*b-4n*a*c;let m=ab(D),s=1n;for(let k=2n;k*k<=m;k++)while(m%(k*k)==0n){m/=k*k;s*=k}
+ if(!D)return[qs(Q(-b,2n*a))];if(D>0n&&m==1n)return[qs(Q(-b+s,2n*a)),qs(Q(-b-s,2n*a))];
+ let B=-b,d=2n*a;const g=gcd(gcd(B,s),d);B/=g;s/=g;d/=g;const rad=(s>1n?s:'')+(m>1n?'√'+m:'')+(D<0n?'i':'')||'1';
+ return['+','−'].map(o=>{const t=(B?B+' '+o+' ':o=='−'?'−':'')+rad;return d==1n?t:'('+t+')/'+d})}
+function numRoots(c){const n=c.length-1,a=c.map(v=>Number(v)/Number(c[n])),R=1+Math.max(...a.slice(0,n).map(Math.abs));let z=range(0,n-1,n-1||1).slice(0,n).map((_,k)=>[R*Math.cos(6.2832*k/n+.4),R*Math.sin(6.2832*k/n+.4)]);
+ const mul=(u,v)=>[u[0]*v[0]-u[1]*v[1],u[0]*v[1]+u[1]*v[0]];
+ for(let it=0;it<500;it++)z=z.map((x,i)=>{let v=[1,0],d=[1,0];for(let k=n-1;k>=0;k--){v=mul(v,x);v[0]+=a[k]}z.forEach((y,j)=>{if(i!=j)d=mul(d,[x[0]-y[0],x[1]-y[1]])});const q=d[0]**2+d[1]**2||1e-30,w=mul(v,[d[0]/q,-d[1]/q]);return[x[0]-w[0],x[1]-w[1]]});return z}
+mods.splice(2,0,['fac','인수분해','자동 인수분해, 근 구하기',[['ex','다항식 또는 방정식 (변수 x, 10차 이하)','x^4-5x^2+6=0']],v=>{
+ const p=parsePoly(v.ex);if(p.length<2)return{h:p[0][0]?'해가 없습니다.':'모든 x가 해입니다 (항등식).',S:[]};
+ const{k,F}=factorPoly(p),cnt=new Map;F.forEach(f=>{const key=f.join();cnt.set(key,[f,(cnt.get(key)?.[1]||0)+1])});
+ const parts=[...cnt.values()],lead=k[0]==k[1]?'':k[0]==-k[1]?'−':k[1]==1n?String(k[0]):'('+qs(k)+')';
+ const text=lead+parts.map(([f,m])=>(pstr(f)=='x'?'x':'('+pstr(f)+')')+(m>1?sup(m):'')).join('');
+ const real=[],R=[];parts.forEach(([f,m])=>{const num=f.length==2?[[-Number(f[0])/Number(f[1]),0]]:numRoots(f),ex=f.length==2?[qs(Q(-f[0],f[1]))]:f.length==3?quad(f):null;
+  num.forEach(z=>{if(Math.abs(z[1])<1e-7)real.push(z[0])});
+  if(ex)ex.forEach(e=>R.push([EX+'x = '+e,m]));else num.forEach(z=>R.push([AP+'x ≈ '+f4(z[0])+(Math.abs(z[1])<1e-7?'':(z[1]<0?' − ':' + ')+f4(Math.abs(z[1]))+'i'),m]))});
+ const g=x=>p.reduceRight((s,c)=>s*x+Number(c[0])/Number(c[1]),0),l=Math.min(-1,...real),r=Math.max(1,...real),pad=(r-l)*.25;
+ const note=F.some(f=>f.length>6)?'<p>6차 이상으로 남은 인수는 3차 이상 인수로 더 나뉠 수 있습니다.</p>':'';
+ return{h:EX+'<b style="font-size:18px;overflow-wrap:anywhere">'+text+'</b><p>유리수 범위의 인수분해입니다.</p>'+note+'<h3>근</h3>'+tbl(R.map(([e,m])=>[e,m>1?m+'중근':'']))+(real.length?'실근의 근삿값: '+real.map(f4).join(', '):'실근이 없습니다.')+steps(['1. 모든 항을 좌변으로 모아 전개','2. 분모를 없애고 공통인수 분리','3. 유리근 정리(p/q)와 조립제법으로 일차인수 분리','4. 남은 4차 이상 식은 정수 이차인수 탐색','5. 이차식은 근의 공식, 그 이상은 수치해법(Durand–Kerner)']),
+  S:[{p:range(l-pad,r+pad,500).map(x=>[x,g(x)])},{p:real.map(x=>[x,0]),t:'dot',c:'--b'}]}}]);
+function f4(x){return f(+x.toFixed(6))}
 
-let cur='home',state={},tm;
-function go(k){cur=k;clearTimeout(tm);
+const tests=[['인수분해: x⁴+4',()=>factorPoly(parsePoly('x^4+4')).F.length==2],['인수분해: 2x²−x−1',()=>factorPoly(parsePoly('2x^2-x-1')).F.length==2],['최적화: max 3x+2y',()=>{const r=Core.lp([3,2],[[1,1,'<=',4],[1,0,'<=',2]],1);return r.z(r.V[0])==10}],['그래프: x²−4의 근',()=>{const r=Core.roots(x=>x*x-4,-5,5);return r.length==2&&Math.abs(r[1]-2)<1e-6}],['통계: 평균·분산',()=>{const s=Core.stats([2,4,4,4,5,5,7,9]);return s.mean==5&&s.vp==4}],['회귀: y=2x+1',()=>{const g=Core.reg([1,2,3],[3,5,7]);return g.m==2&&g.b==1}],['확률: 10C3, 이항분포 합',()=>Core.nCr(10,3)==120n&&Math.abs(sum(Core.binom(10,.5))-1)<1e-12],['모델링: ln 함수',()=>Math.abs(fn('ln(e^2)')(0)-2)<1e-12],['윗첨자: x³−x²',()=>fn('x³-x²')(2)==4&&fn('xⁿ')(2,1,0,5)==32&&factorPoly(parsePoly('x⁴+4')).F.length==2],['행렬: 행렬식',()=>M.det([[2,1],[1,1]])==1],['기하: 3-4 삼각형 넓이',()=>Core.area([[0,0],[4,0],[4,3]])==6]];
+
+const CAP={get opt(){return key('--a','실행 가능 영역·꼭짓점')+key('--b','최적해')},get graph(){return'색은 식의 순서대로 파랑, 주황, 초록입니다. 가로는 x, 세로는 y입니다.'},get fac(){return key('--a','y = 좌변의 식')+key('--b','실근 (x축과 만나는 점)')},get mat(){return key('--a','원래 도형')+key('--b','변환한 도형')}};
+
+// 윗첨자 버튼
+let supOn=false;
+const MATHF={graph:['ex'],fac:['ex']};
+const PAD=['x','(',')','²','³','ⁿ','⁰','¹','⁴','⁵','⁶','⁷','⁸','⁹','⁻'];
+function keypad(el){const d=document.createElement('div');d.className='kb';
+ const mk=(t,on)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onpointerdown=e=>e.preventDefault();b.onclick=e=>{e.preventDefault();on(b)};d.append(b);return b};
+ const t=mk('윗첨자 모드 xⁿ',b=>{supOn=!supOn;b.classList.toggle('on',supOn);b.setAttribute('aria-pressed',supOn);el.focus()});t.classList.toggle('on',supOn);t.setAttribute('aria-pressed',supOn);
+ PAD.forEach(c=>mk(c,()=>{el.setRangeText(c,el.selectionStart,el.selectionEnd,'end');el.focus();el.dispatchEvent(new Event('input'))}));
+ el.closest('label').after(d)}
+
+// 사진으로 입력 (Claude 이미지 인식)
+const samplerP=(async()=>{try{const s=await window.claude?.use?.('sample');if(!s)return null;const l=await s.limits();return l.images?s:null}catch{return null}})();
+const PHOTO={graph:{ex:'그래프로 그릴 함수식. 한 줄에 하나, "y=" 없이 우변만. 변수는 x (3D는 x,y). 곱셈은 *, 지수는 윗첨자(x², xⁿ), 함수는 sin cos tan sqrt log ln exp abs'},
+ fac:{ex:'x에 대한 다항식 또는 방정식 하나. 지수는 윗첨자(x², x³), 곱셈은 *. 다른 문자 변수는 x로 바꾸지 말 것'},
+ opt:{con:'선형 제약조건. 한 줄에 하나, "a b 부호 c" 형식 (ax+by 부호 c, 부호는 <= >= =). x>=0, y>=0 은 제외. 예: 2 1 <= 100'},
+ stat:{x:'x 데이터 숫자들만, 공백으로 구분',y:'y 데이터 숫자들만, 공백으로 구분'}};
+async function photo(el,hint){const d=document.createElement('div');d.className='ph';
+ d.innerHTML='<input type="file" accept="image/*" hidden><button type="button">📷 사진으로 입력</button><small aria-live="polite"></small>';
+ el.closest('label').after(d);
+ const [file,btn,msg]=d.children;const s=await samplerP;
+ if(!s){btn.disabled=true;msg.textContent='사진 인식은 Claude에 게시된 페이지에서만 됩니다.';return}
+ btn.onclick=()=>file.click();
+ file.onchange=async()=>{const img=file.files[0];file.value='';if(!img)return;btn.disabled=true;msg.textContent='사진을 읽는 중…';
+  try{const r=await s.json('사진에 적힌 수학 내용을 그대로 옮겨 적으세요. 풀거나 계산하지 마세요. 원하는 형식: '+hint+'. JSON 하나만 답하세요: {"text":"옮긴 내용(줄바꿈은 \\n)","note":"읽기 어려운 부분이 있으면 한국어 한 문장, 없으면 빈 문자열"}. 읽을 수 없으면 text는 빈 문자열.',{images:img});
+   if(!d.isConnected)return;const text=typeof r?.text=='string'?r.text.trim():'';
+   if(!text)msg.textContent='식을 읽지 못했습니다. 밝은 곳에서 가까이 다시 찍어 주세요.';
+   else{el.value=text;el.dispatchEvent(new Event('input'));msg.textContent='입력했습니다. 사진과 같은지 확인하세요. '+(r.note||'')}}
+  catch(e){msg.textContent=({not_granted:'Claude 사용을 허용해야 사진을 읽을 수 있습니다.',rate_limited:'사용량 한도에 걸렸습니다. 잠시 후 다시 시도하세요.',image_rejected:'이 사진은 사용할 수 없습니다. 다른 사진을 선택하세요.'})[e.code]||'사진을 읽지 못했습니다. 다시 시도해 주세요.'}
+  btn.disabled=false}}
+
+let cur='home',state={},tm,raf;
+function go(k){cur=k;clearTimeout(tm);cancelAnimationFrame(raf);
  $('#nv').innerHTML=[['home','대시보드'],...mods].map(m=>`<button data-k="${m[0]}" class="${m[0]==k?'on':''}">${m[1]}</button>`).join('');
  const mn=$('#mn');mn.className=k=='home'?'one':'';
  if(k=='home'){const use=load('me-use',{}),hist=load('me-hist',[]),top=Object.entries(use).sort((a,b)=>b[1]-a[1]).slice(0,3).map(e=>mods.find(m=>m[0]==e[0])).filter(Boolean);
   mn.innerHTML=`<section><h2>수학 도구</h2><div class="g">${mods.map(m=>`<button data-k="${m[0]}"><b>${m[1]}</b><br>${m[2]}</button>`).join('')}</div></section><section><h2>자주 사용</h2>${top.map(m=>`<button data-k="${m[0]}">${m[1]}</button> `).join('')||'도구를 열면 여기에 표시됩니다.'}</section><section><h2>최근 계산</h2>${hist.map((x,i)=>`<button data-h="${i}">${x.n} · ${x.t}</button> `).join('')||'계산하면 여기에 기록됩니다.'}</section><section><h2>정확성 자체 테스트</h2>${tbl(tests.map(([n,t])=>{let ok=false;try{ok=t()}catch{}return[n,ok?'통과':'<b style="color:var(--b)">실패</b>']}))}</section>`;return}
  const m=mods.find(m=>m[0]==k),u=load('me-use',{});u[k]=(u[k]||0)+1;save('me-use',u);
- const v=state[k]??=Object.fromEntries(m[3].map(i=>[i[0],i[2]]));
- mn.innerHTML=`<section id="in">${m[3].map(([id,l,,o])=>`<label>${l}${Array.isArray(o)?`<select id="${id}">${o.map(x=>`<option>${x}</option>`).join('')}</select>`:o?`<input type="range" id="${id}" min="${o.split(':')[1]}" max="${o.split(':')[2]}" step="${id=='N'||id=='T'||id=='rot'?1:.1}"><output></output>`:/\n/.test(m[3].find(i=>i[0]==id)[2])||id=='y'||id=='x'?`<textarea id="${id}"></textarea>`:`<input id="${id}">`}</label>`).join('')}<button id="run">다시 실행</button></section><div><section><canvas id="c1"></canvas><canvas id="c2" style="margin-top:12px"></canvas></section><section id="out" aria-live="polite"></section></div>`;
- m[3].forEach(([id])=>{const e=$('#'+id);e.value=v[id];e.oninput=()=>{v[id]=e.value;label(e);clearTimeout(tm);tm=setTimeout(()=>run(m),200)};label(e)});
+ const v=state[k]={...Object.fromEntries(m[3].map(i=>[i[0],i[2]])),...state[k]};
+ mn.innerHTML=`<section id="in">${m[3].map(([id,l,,o])=>`<label>${l}${Array.isArray(o)?`<select id="${id}">${o.map(x=>`<option>${x}</option>`).join('')}</select>`:o?`<input type="range" id="${id}" min="${o.split(':')[1]}" max="${o.split(':')[2]}" step="${id=='N'||id=='T'||id=='rot'||id=='n'?1:.1}"><output></output>`:/\n/.test(m[3].find(i=>i[0]==id)[2])||(k=='graph'&&id=='ex')||id=='y'||id=='x'?`<textarea id="${id}"></textarea>`:`<input id="${id}">`}</label>`).join('')}<button id="run">다시 실행</button></section><div><section id="gr"></section><section id="out" aria-live="polite"></section></div>`;
+ m[3].forEach(([id])=>{const e=$('#'+id);e.value=v[id];e.oninput=ev=>{if(supOn&&MATHF[k]?.includes(id)&&ev?.data&&ev.inputType?.startsWith('insert')&&!ev.isComposing){const end=e.selectionStart,st=end-ev.data.length;if(st>=0)e.setRangeText(toSup(e.value.slice(st,end)),st,end,'end')}v[id]=e.value;label(e);clearTimeout(tm);cancelAnimationFrame(raf);if(e.type=='range')raf=requestAnimationFrame(()=>run(m));else tm=setTimeout(()=>run(m),200)};label(e)});
+ if(MATHF[k])MATHF[k].forEach(id=>keypad($('#'+id)));
+ Object.entries(PHOTO[k]||{}).forEach(([id,hint])=>photo($('#'+id),hint));
  $('#run').onclick=()=>run(m);run(m)}
 const label=e=>{if(e.type=='range')e.nextElementSibling.textContent=e.value};
-function run(m){const v=state[m[0]],c1=$('#c1'),c2=$('#c2');
- try{const r=m[4](v);$('#out').innerHTML=r.h;c1.style.display=r.S.length?'':'none';c2.style.display=r.S2?'':'none';plot(c1,r.S,r.o);if(r.S2)plot(c2,r.S2);
+function run(m){const v=state[m[0]],gr=$('#gr');
+ try{const r=m[4](v);$('#out').innerHTML=r.h;
+  const G=r.G||[r.S.length&&{S:r.S,o:r.o,text:r.cap||CAP[m[0]]},r.S2&&{S:r.S2,text:r.cap2}].filter(Boolean);
+  gr.style.display=G.length?'':'none';gr.innerHTML=G.map(g=>`<figure>${g.title?`<h3>${g.title}</h3>`:''}<canvas></canvas><figcaption>${g.text||''}</figcaption></figure>`).join('');
+  gr.querySelectorAll('canvas').forEach((c,i)=>plot(c,G[i].S,G[i].o));
   const h=load('me-hist',[]).filter(x=>x.k!=m[0]);h.unshift({k:m[0],n:m[1],t:new Date().toLocaleTimeString('ko-KR'),v});save('me-hist',h.slice(0,6))}
- catch(e){$('#out').innerHTML='<b style="color:var(--b)">계산할 수 없습니다:</b> '+esc(e.message);c1.style.display=c2.style.display='none'}}
+ catch(e){$('#out').innerHTML='<b style="color:var(--b)">계산할 수 없습니다:</b> '+esc(e.message);gr.style.display='none'}}
 document.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k)go(b.dataset.k);if(b.dataset.h){const x=load('me-hist',[])[b.dataset.h];state[x.k]=x.v;go(x.k)}};
-$('#th').onclick=()=>{const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme=='dark':matchMedia('(prefers-color-scheme:dark)').matches;d.dataset.theme=dark?'light':'dark';go(cur)};
+matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>go(cur));
 let rw=innerWidth;onresize=()=>{if(innerWidth!=rw){rw=innerWidth;go(cur)}};
-go('home');
+const boot=d=>{if(d?.state)state=d.state;go(d?.cur||'home')};
+window.claude?.hot?.snapshot?.(()=>({cur,state}));
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 ['gesturestart','gesturechange','dblclick'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
 addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});
